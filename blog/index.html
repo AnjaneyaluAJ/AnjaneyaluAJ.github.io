@@ -22,7 +22,7 @@
   <meta name="twitter:image" content="https://anjaneyaluaj.github.io/assets/og-image.png">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"Blog","name":"Anjaneyalu T — Blog","url":"https://anjaneyaluaj.github.io/blog/","author":{"@type":"Person","name":"Anjaneyalu T","url":"https://anjaneyaluaj.github.io/"},
-   "blogPost":[{"@type":"BlogPosting","headline":"Agent traffic on one GPU: 3x the turns from the cache, until it runs out","datePublished":"2026-12-04","url":"https://anjaneyaluaj.github.io/blog/agent-traffic/"},{"@type":"BlogPosting","headline":"Making a 32B model smaller: about 2.5x cheaper, for 1-2 points of accuracy","datePublished":"2026-11-26","url":"https://anjaneyaluaj.github.io/blog/quantization/"},{"@type":"BlogPosting","headline":"Eight GPUs with no fast links, and three predictions I got wrong","datePublished":"2026-11-25","url":"https://anjaneyaluaj.github.io/blog/splitting-gpus/"},{"@type":"BlogPosting","headline":"Three engines, one GPU, and a prediction I wrote down first","datePublished":"2026-11-24","url":"https://anjaneyaluaj.github.io/blog/serving-engines/"},{"@type":"BlogPosting","headline":"Designing a production claims assistant, one failure at a time","datePublished":"2026-11-23","url":"https://anjaneyaluaj.github.io/blog/claims-assistant/"}]}
+   "blogPost":[{"@type":"BlogPosting","headline":"Past the cache limit: limit the conversations, not the requests","datePublished":"2026-12-06","url":"https://anjaneyaluaj.github.io/blog/cache-limit/"},{"@type":"BlogPosting","headline":"Agent traffic on one GPU: 3x the turns from the cache, until it runs out","datePublished":"2026-12-04","url":"https://anjaneyaluaj.github.io/blog/agent-traffic/"},{"@type":"BlogPosting","headline":"Making a 32B model smaller: about 2.5x cheaper, for 1-2 points of accuracy","datePublished":"2026-11-26","url":"https://anjaneyaluaj.github.io/blog/quantization/"},{"@type":"BlogPosting","headline":"Eight GPUs with no fast links, and three predictions I got wrong","datePublished":"2026-11-25","url":"https://anjaneyaluaj.github.io/blog/splitting-gpus/"},{"@type":"BlogPosting","headline":"Three engines, one GPU, and a prediction I wrote down first","datePublished":"2026-11-24","url":"https://anjaneyaluaj.github.io/blog/serving-engines/"},{"@type":"BlogPosting","headline":"Designing a production claims assistant, one failure at a time","datePublished":"2026-11-23","url":"https://anjaneyaluaj.github.io/blog/claims-assistant/"}]}
   </script>
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <script>try { var t = localStorage.getItem('theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
@@ -75,6 +75,15 @@
              same card to the Blog section of the homepage. Also add the URL to sitemap.xml and to the
              "blogPost" list in the JSON-LD above. -->
         <div class="post-list">
+          <a class="post-card" href="cache-limit/">
+            <div class="post-cover"><img src="cache-limit/og.png" width="1200" height="630" alt=""></div>
+            <div class="post-text">
+              <p class="kicker">Inference · Part 4b <span class="muted">· 6 Dec 2026 · 8 min read</span></p>
+              <h2>Past the cache limit: limit the conversations, not the requests</h2>
+              <p>Past the KV cache limit on one NVIDIA L40S: an engine cap on running requests did nothing, while a gateway that limits active conversations kept 34-40 turns per minute at 16 and 32 sessions. vLLM and SGLang, 7,834 agent turns, against predictions committed before the first run.</p>
+              <span class="go">Read post →</span>
+            </div>
+          </a>
           <a class="post-card" href="agent-traffic/">
             <div class="post-cover"><img src="agent-traffic/og.png" width="1200" height="630" alt=""></div>
             <div class="post-text">

@@ -348,6 +348,15 @@
         <!-- Newest post first. To add a post, copy one <a class="post-card"> block, put it at the top,
              and add the same card to blog/index.html. The cover is the post's 1200x630 og.png. -->
         <div class="post-list">
+          <a class="post-card" href="blog/cache-limit/">
+            <div class="post-cover"><img src="blog/cache-limit/og.png" width="1200" height="630" alt="" loading="lazy"></div>
+            <div class="post-text">
+              <p class="kicker">Inference · Part 4b <span class="muted">· 6 Dec 2026 · 8 min read</span></p>
+              <h3>Past the cache limit: limit the conversations, not the requests</h3>
+              <p>Past the KV cache limit on one NVIDIA L40S: an engine cap on running requests did nothing, while a gateway that limits active conversations kept 34-40 turns per minute at 16 and 32 sessions. vLLM and SGLang, 7,834 agent turns, against predictions committed before the first run.</p>
+              <span class="go">Read post →</span>
+            </div>
+          </a>
           <a class="post-card" href="blog/agent-traffic/">
             <div class="post-cover"><img src="blog/agent-traffic/og.png" width="1200" height="630" alt="" loading="lazy"></div>
             <div class="post-text">
