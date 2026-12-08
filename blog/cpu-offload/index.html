@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Past the cache limit, again: keep the histories in CPU memory — Anjaneyalu T</title>
+  <meta name="description" content="When agent conversations no longer fit in one GPU's KV cache, keeping evicted histories in CPU memory restored 43-45 turns per minute at 16 and 32 sessions, as fast as a gateway, but every turn waited 22-28 s at 32 sessions, and vLLM's offload hung once and crashed once. Qwen3-32B (4-bit) on one NVIDIA L40S, vLLM and SGLang, predictions committed before the first run. Inference, Part 4c.">
+  <meta name="author" content="Anjaneyalu T">
+  <link rel="canonical" href="https://anjaneyaluaj.github.io/blog/cpu-offload/">
+  <meta name="theme-color" content="#0a0f26">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Anjaneyalu T">
+  <meta property="og:title" content="Past the cache limit, again: keep the histories in CPU memory">
+  <meta property="og:description" content="CPU KV offload vs a gateway past the KV cache limit on one NVIDIA L40S: as fast, the wait moves into every turn, and vLLM's offload failed twice at 32 sessions. Predictions committed before the first run.">
+  <meta property="og:url" content="https://anjaneyaluaj.github.io/blog/cpu-offload/">
+  <meta property="og:image" content="https://anjaneyaluaj.github.io/blog/cpu-offload/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="article:published_time" content="2026-12-08">
+  <meta property="article:author" content="Anjaneyalu T">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Past the cache limit, again: keep the histories in CPU memory">
+  <meta name="twitter:description" content="CPU KV offload vs a gateway on active conversations, past the KV cache limit on one NVIDIA L40S: 12 thirty-minute runs, vLLM and SGLang.">
+  <meta name="twitter:image" content="https://anjaneyaluaj.github.io/blog/cpu-offload/og.png">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"BlogPosting","headline":"Past the cache limit, again: keep the histories in CPU memory","description":"When agent conversations no longer fit in one GPU's KV cache, keeping evicted histories in CPU memory restored 43-45 turns per minute at 16 and 32 sessions, as fast as a gateway, but every turn waited 22-28 s at 32 sessions, and vLLM's offload hung once and crashed once. Qwen3-32B (4-bit) on one NVIDIA L40S, vLLM and SGLang, predictions committed before the first run. Inference, Part 4c.","datePublished":"2026-12-08","author":{"@type":"Person","name":"Anjaneyalu T","url":"https://anjaneyaluaj.github.io/"},"image":"https://anjaneyaluaj.github.io/blog/cpu-offload/og.png","url":"https://anjaneyaluaj.github.io/blog/cpu-offload/"}
+  </script>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <script>try { var t = localStorage.getItem('theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@300;400;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <link rel="stylesheet" href="../../assets/post.css">
+  <style>
+    /* Post-specific: engine colours (match the charts) and the predictions scorecard. */
+    .post { --vllm: #2a7ad5; --sglang: #e2622d; --chart-bg: #fbfbf9; --held: #16a06d; --wrong: #c2410c; --mixed: #b7791f; }
+    :root[data-theme="dark"] .post { --vllm: #6aa8ee; --sglang: #f08a5d; --held: #4cc896; --wrong: #f08a5d; --mixed: #e0b057; }
+    .post .eng-v { color: var(--vllm); font-weight: 700; }
+    .post .eng-s { color: var(--sglang); font-weight: 700; }
+    .post td.r, .post th.r { text-align: right; white-space: nowrap; }
+    .post .tbl table { overflow-wrap: normal; }
+    .post td.lead { font-weight: 700; }
+    .post .verdict { font-weight: 700; white-space: nowrap; }
+    .post .verdict.held { color: var(--held); }
+    .post .verdict.wrong { color: var(--wrong); }
+    .post .verdict.mixed { color: var(--mixed); }
+    .post figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: var(--chart-bg); }
+    .post .lessons { list-style: none; padding-left: 0; counter-reset: l; }
+    .post .lessons li { display: grid; grid-template-columns: 2rem 1fr; gap: 8px; margin-top: 18px; }
+    .post .lessons li::before { counter-increment: l; content: counter(l); font-family: var(--head); font-weight: 900; font-size: 1.3rem; color: var(--accent); line-height: 1.4; }
+    .post .lessons li > div { min-width: 0; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="container">
+      <a class="brand" href="../../"><span class="brand-mark">AT</span>Anjaneyalu T</a>
+      <nav aria-label="Primary">
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../../#about">About</a></li>
+          <li><a href="../../#series">Technical Series</a></li>
+          <li><a href="../">Blog</a></li>
+          <li><a href="../../#open-source">Open Source</a></li>
+          <li><a href="../../#talks">Talks &amp; Workshops</a></li>
+          <li><a href="../../#contact">Contact</a></li>
+        </ul>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+        </button>
+        <a class="nav-cta" href="../../#contact">Get in touch</a>
+        <button class="icon-btn menu-toggle" id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="post">
+<div class="wrap">
+<article>
+
+<header class="col">
+  <a class="back" href="../">&larr; All posts</a>
+  <div class="eyebrow">Inference, Part 4c &middot; CPU offload</div>
+  <h1>Past the cache limit, again: keep the histories in CPU memory</h1>
+  <p class="lede">In Part 4b, a gateway that limits active conversations kept one GPU fast after the conversations stopped fitting in its KV cache, at the cost of a wait before each conversation starts. Here I tried the other fix: let every conversation in, and keep the histories that don't fit in CPU memory. It was as fast as the gateway. The wait moved into every turn. And vLLM's version failed both times I ran it at the higher load.</p>
+  <div class="byline"><span>Anjaneyalu T</span><span>8 December 2026</span><span>About 8 minutes</span></div>
+  <div class="status">
+    <p><b>Code and data:</b> <a href="https://github.com/AnjaneyaluAJ/llm-inference">AnjaneyaluAJ/llm-inference</a>. The plan with its predictions, every turn, the server and GPU logs, including both failures.</p>
+    <p><b>Measured:</b> 6-7 December 2026, on an AWS g6e.8xlarge (1x NVIDIA L40S 48 GB, 248 GiB of RAM).</p>
+  </div>
+</header>
+
+<section class="col">
+  <p>An agent resends its whole conversation on every turn, so a server for agents depends on its prefix cache: the KV cache of each conversation's history, kept on the GPU between turns. In <a href="../agent-traffic/">Part 4</a>, on one L40S with Qwen3-32B in 4-bit and an FP8 KV cache, that worked at 8 sessions. At 16 and 32 sessions the histories no longer fit, each turn pushed out another conversation's history, and throughput fell to a third.</p>
+  <p>In <a href="../cache-limit/">Part 4b</a>, a gateway that lets at most K conversations be active (K = 10 on vLLM, 9 on SGLang) brought back 34-40 turns per minute. The price was a 6-7 minute wait before a conversation could start at 32 sessions.</p>
+  <p>There is another way to deal with histories that don't fit. When the engine evicts one from GPU memory, it can keep a copy in CPU memory and copy it back over PCIe at the conversation's next turn, instead of recomputing it from the text. Both engines can do this: vLLM with its offloading connector, SGLang with its hierarchical cache (HiCache). No conversation is turned away.</p>
+
+  <h2>The arithmetic</h2>
+  <p>Without a cache, this GPU reads a prompt at about 1,700 tokens per second, so recomputing a 13k-token history takes about 8 seconds. In FP8 the same history is about 1.7 GB of KV cache, which PCIe 4.0 should copy back in 0.1-0.4 seconds. That makes reloading roughly 20x faster than recomputing.</p>
+  <p>But the GPU still holds only about 173k tokens of KV cache (154k on SGLang), 10-13 histories. Offload makes reloading cheap; it doesn't make the GPU bigger. At 32 sessions most requests would have to wait inside the engine for room. My expectation was that offload would match the gateway's throughput and move the wait from before the conversation to before each turn.</p>
+
+  <h2>The setup</h2>
+  <ul>
+    <li><strong>Same as Part 4b:</strong> Qwen3-32B in 4-bit (<code>RedHatAI/Qwen3-32B-quantized.w4a16</code>) on one NVIDIA L40S, <span class="eng-v">vLLM</span> v0.34.0 and <span class="eng-s">SGLang</span> v0.5.23, prefix cache on, KV cache in FP8, default settings otherwise. The same agent sessions: a 3,000-token shared prefix, then 12 turns each adding a 150-token reply and a 1,500-token tool result, with a 2-second average pause. Measured turns averaged 13.2k-13.6k prompt tokens.</li>
+    <li><strong>The CPU tier:</strong> 100 GiB of host memory, about 760k tokens in FP8, enough for every history at 32 sessions. Default offload settings.</li>
+    <li><strong>Load:</strong> 16 and 32 sessions. Each run lasts 30 minutes, measured from minute 3. 2 engines x 3 setups x 2 loads = 12 runs, one each, in shuffled order, with new random seeds against Part 4b.</li>
+    <li><strong>Noise:</strong> with one run per point, I read differences under about 25% as no difference.</li>
+  </ul>
+  <div class="tbl"><table>
+    <thead><tr><th>Setup</th><th>Engine</th><th>In front of the engine</th></tr></thead>
+    <tbody>
+      <tr><td>no limit</td><td>FP8 KV cache, as in Parts 4-4b</td><td>nothing</td></tr>
+      <tr><td>CPU offload</td><td>+ 100 GiB CPU tier for the KV cache</td><td>nothing</td></tr>
+      <tr><td>gateway</td><td>FP8 KV cache, as in Parts 4-4b</td><td>at most K active conversations</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>First, does a history come back?</h2>
+  <p>Before the runs I checked each engine directly. I sent ten 16k-token prompts, one at a time. Each was sent cold, then again after 14 other 16k-token prompts had pushed it out of GPU memory, then once more.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Median time to first token</th><th class="r">Cold</th><th class="r">After eviction</th><th class="r">Still on the GPU</th></tr></thead>
+    <tbody>
+      <tr><td><span class="eng-v">vLLM</span></td><td class="r">7.5 s</td><td class="r lead">0.29 s</td><td class="r">0.12 s</td></tr>
+      <tr><td><span class="eng-s">SGLang</span></td><td class="r">8.0 s</td><td class="r lead">0.23 s</td><td class="r">0.11 s</td></tr>
+    </tbody>
+  </table></div>
+  <p>After eviction, both engines reported nearly all of the prompt as cached, so it came back from CPU memory rather than being recomputed. In all 10 cases on each engine, the first 64 tokens of output matched what the engine produced with the prompt still on the GPU. During the 16-session run, vLLM's counters showed it copying KV cache at about 13 GB/s each way: 402 GB back to the GPU in 27 minutes, in about 30 seconds of copying.</p>
+
+  <h2>The predictions</h2>
+  <p>As in every part so far, I committed the predictions to GitHub before anything ran.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Prediction</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Offload serves at least 1.4x the turns per minute of no limit, at 16 and 32 sessions, on both engines</td><td><span class="verdict held">Held</span> 2.0-3.9x where scored</td></tr>
+      <tr><td>2</td><td>Offload serves at least 0.75x the gateway's turns per minute</td><td><span class="verdict held">Held</span> 1.11-1.23x where scored</td></tr>
+      <tr><td>3</td><td>Offload's median time to first token is at least 3x the gateway's</td><td><span class="verdict mixed">Partly wrong</span> SGLang 3.7x and 15x; vLLM at 16 sessions 1.7x</td></tr>
+      <tr><td>4</td><td>In the check, a history comes back in at most a quarter of the cold time</td><td><span class="verdict held">Held</span> 0.03-0.04x</td></tr>
+      <tr><td>5</td><td>At 32 sessions, offload uses at most half the GPU energy per output token of no limit</td><td><span class="verdict held">Held</span> SGLang 0.23x</td></tr>
+      <tr><td>6</td><td>No limit and the gateway at 32 sessions repeat Part 4b's results within 25%</td><td><span class="verdict held">Held</span> within 1-8%</td></tr>
+    </tbody>
+  </table></div>
+  <p>"Where scored": vLLM with offload at 32 sessions failed twice, so its cells in predictions 1, 2, 3 and 5 have no result. More on that below.</p>
+
+  <h2>As fast as the gateway</h2>
+  <figure>
+    <img src="01_turns.png" alt="Bar chart of turns per minute. vLLM at 16 sessions: no limit 16.4, CPU offload 44.8, gateway 40.3. At 32: no limit 11.8, offload about 43 before it failed (hatched), gateway 38.1. SGLang at 16: 21.9, 42.7, 37.1. At 32: 10.9, 42.8, 34.8." loading="lazy" width="1200" height="1200">
+  </figure>
+  <p>With offload, both engines served 43-45 turns per minute at 16 and 32 sessions, 2-4x no limit and 1.1-1.2x the gateway (inside my noise band, so about the same). Every measured minute was a hitting minute, with 0.86-0.90 of prompt tokens cached. GPU energy per output token at 32 sessions on SGLang fell from 12.4 joules to 2.8, slightly below the gateway's 3.5.</p>
+  <p>One caution about the vLLM 16-session result: the no-limit run this time thrashed for 19 of 27 minutes (5 in Part 4b) and served 16.4 turns per minute, against 27.9 in Part 4b. Against Part 4b's number, offload is still 1.6x.</p>
+
+  <h2>The wait moves into every turn</h2>
+  <figure>
+    <img src="02_wait.png" alt="Horizontal bars of minutes per conversation at 32 sessions. vLLM: no limit 32.6 minutes with each turn waiting 1.4 minutes; offload 8.9 minutes while it ran, each turn waiting 22 s; gateway 10.1 minutes, 6.0 of them waiting to start, then 2 s first tokens. SGLang: no limit 35.1 minutes, each turn waiting 2.2 minutes; offload 9.0 minutes, each turn waiting 28 s; gateway 11.0 minutes, 6.8 waiting to start." loading="lazy" width="1200" height="1200">
+  </figure>
+  <p>Over a whole conversation, offload and the gateway come out about even: at 32 sessions, 9 minutes per conversation with offload against 10-11 with the gateway (by Little's law, sessions divided by conversations finished per minute). Without either, 33-35.</p>
+  <p>Where the waiting happens is different. With the gateway, a conversation waits 6-7 minutes once, then every turn gets a first token in about 2 seconds. With offload, a conversation starts immediately, and at 32 sessions each of its 12 turns waits a median of 22-28 seconds in the engine's queue. The share of turns with a first token within 2 seconds shows it: 18-22 turns per minute with the gateway, 0 with offload at 32 sessions.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>32 sessions, median first token</th><th class="r">No limit</th><th class="r">CPU offload</th><th class="r">Gateway</th></tr></thead>
+    <tbody>
+      <tr><td><span class="eng-v">vLLM</span></td><td class="r">86 s</td><td class="r">22 s (before failing)</td><td class="r lead">1.7 s</td></tr>
+      <tr><td><span class="eng-s">SGLang</span></td><td class="r">134 s</td><td class="r">28 s</td><td class="r lead">1.8 s</td></tr>
+    </tbody>
+  </table></div>
+  <p>Which one is better depends on who is waiting. An agent that runs a task end to end only cares how long the task takes, and offload is at least as good without a queue at the door. A person watching each reply would probably rather wait once and then get 2-second answers than wait 20-30 seconds for every reply. The two could be combined, a gateway with a looser limit in front of an offloading engine; I didn't test that.</p>
+
+  <h2>vLLM's offload failed twice at 32 sessions</h2>
+  <figure>
+    <img src="03_minutes.png" alt="Three bar charts of turns started per minute at 32 sessions with CPU offload. SGLang: about 40-50 turns every minute for all 27 measured minutes. vLLM first try: about 40-50 turns per minute until minute 16, then nothing. vLLM second try: the same until minute 11, then nothing." loading="lazy" width="1200" height="1200">
+  </figure>
+  <ul>
+    <li><strong>First try:</strong> 16 minutes in, vLLM stopped making progress. 13 requests were running and 17 waiting, one copy from CPU memory was marked "waiting to start" and never started, and generation dropped to 0 tokens per second. Nothing in the log. The server never recovered, so the 16-session run that followed on it got no answers.</li>
+    <li><strong>Second try</strong>, the next morning, on a fresh server: 11 minutes in, the engine died with <code>CUDA driver error: an illegal memory access was encountered</code>.</li>
+  </ul>
+  <p>Both times the queue inside the engine was deep (23-30 requests) and several copies from CPU memory were in flight. A rerun at 16 sessions on its own fresh server ran the full 30 minutes cleanly, at 44.8 turns per minute. Until each failure, the 32-session runs did 43 turns per minute, like SGLang's. SGLang's HiCache ran both loads to the end without a problem.</p>
+  <p>Two failures in two tries are enough for me to say vLLM v0.34's CPU offload is not reliable at this load with default settings. They are not enough to say why, or how often it happens in general. I didn't find the cause.</p>
+
+  <h2>What I got wrong: prediction 3 on vLLM at 16 sessions</h2>
+  <p>I expected the wait to move into each turn, with offload's median first token at least 3x the gateway's. On vLLM at 16 sessions it was 3.1 seconds against 1.9, only 1.7x. At 16 sessions the histories add up to about 210k tokens against vLLM's 173k of room, so only a few requests at a time didn't fit, and the queue stayed short. SGLang, with 11% less room, queued more (6.9 seconds, 3.7x). At 32 sessions, about 420k tokens compete for the room, and the median rose to 22-28 seconds on both engines.</p>
+
+  <h2>Engine quirks</h2>
+  <ul>
+    <li><strong>"No text chunks."</strong> 28 of 9,217 measured turns in the full runs failed as in Parts 4-4b: the stream reported 150 output tokens but delivered no text. Two more were vLLM prompt echoes the client couldn't strip.</li>
+    <li><strong>SGLang's metrics endpoint</strong> returned an empty page in every run, so there are no SGLang offload counters. Time to first token and the cached counts in each response show the history coming back.</li>
+  </ul>
+
+  <h2>What I learned</h2>
+  <ol class="lessons">
+    <li><div><strong>A CPU tier for the KV cache does what the gateway did, without a queue at the door.</strong> Histories came back from CPU memory in about 0.25 seconds instead of 8 recomputed, and both engines held 43-45 turns per minute at 16 and 32 sessions with no thrashing minute.</div></li>
+    <li><div><strong>It doesn't make the GPU bigger, so the wait moves into each turn.</strong> Conversations finished about as fast as with the gateway, but at 32 sessions every turn waited 22-28 seconds for a first token, against 2 with the gateway.</div></li>
+    <li><div><strong>Choose by who waits.</strong> For agents running tasks end to end, offload is the better fit. For people reading each reply, the gateway's one wait up front may be the better trade.</div></li>
+    <li><div><strong>Test the failure modes, not only the speed.</strong> vLLM's offload was the fastest setup in this test while it ran, and it hung once and crashed once at 32 sessions. A benchmark that only ran 5 minutes would have missed both.</div></li>
+  </ol>
+
+  <h2>What this does not show</h2>
+  <ul>
+    <li>One run per point. Offload's margin over the gateway (11-23%) is inside the noise; its margin over no limit is far outside it.</li>
+    <li>Why vLLM failed, or whether a setting avoids it. Two failures show it isn't reliable here, not how often it fails.</li>
+    <li>Default offload settings and CPU memory only; no tuning, no NVMe tier. A faster host link or tuned block sizes could do better.</li>
+    <li>A closed loop with sessions of identical shape. In an open system, once conversations arrive faster than the GPU can serve them (about 3.5 per minute here), offload's queue inside the engine grows without bound, as the gateway's queue would.</li>
+    <li>The explanation for the prediction 3 miss was worked out after the run.</li>
+  </ul>
+
+  <hr>
+  <h2>Next</h2>
+  <p>This finishes the single-GPU part of the agent-traffic series. What's left from the original plan is the 8-GPU version: with several copies of the model, does routing have to send each conversation back to the copy that holds its history? That needs a g6e.48xlarge, and AWS still had none available when I last tried.</p>
+  <p>Write-up: <a href="https://github.com/AnjaneyaluAJ/llm-inference/tree/main/results/step4c">results/step4c</a> &middot; Plan and predictions: <a href="https://github.com/AnjaneyaluAJ/llm-inference/blob/main/docs/step4c_offload_1gpu_plan.md">docs/step4c_offload_1gpu_plan.md</a></p>
+
+  <p class="post-note">Anjaneyalu T. Questions and corrections are welcome: <a href="mailto:anjaneyalu.thippaiah@gmail.com">email</a> or <a href="https://www.linkedin.com/in/anjaneyalu-t-83615661">LinkedIn</a>.</p>
+</section>
+
+</article>
+</div>
+  </main>
+
+  <footer>
+    <div class="container">
+      <span>© <span id="year">2026</span> Anjaneyalu T · Hyderabad, India</span>
+      <span><a href="../../">Home</a> · <a href="https://github.com/AnjaneyaluAJ" target="_blank" rel="noopener">GitHub</a> · <a href="https://www.linkedin.com/in/anjaneyalu-t-83615661" target="_blank" rel="noopener">LinkedIn</a></span>
+    </div>
+  </footer>
+  <script src="../../assets/main.js" defer></script>
+</body>
+</html>

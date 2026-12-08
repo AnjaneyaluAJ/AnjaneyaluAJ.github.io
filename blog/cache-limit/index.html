@@ -206,7 +206,8 @@
 
   <hr>
   <h2>Next: keep the histories in CPU memory instead</h2>
-  <p>The gateway works by keeping conversations out. There is another way to deal with histories that don't fit: when one is pushed out of the GPU, keep it in CPU memory and copy it back at its next turn, which should be about 20x faster than reading it again. Both engines can do this (vLLM's offloading connector, SGLang's hierarchical cache). Step 4c tests that against the gateway on the same GPU, with no conversation turned away. Its plan and predictions are on GitHub, and it is running now.</p>
+  <p>The gateway works by keeping conversations out. There is another way to deal with histories that don't fit: when one is pushed out of the GPU, keep it in CPU memory and copy it back at its next turn, which should be about 20x faster than reading it again. Both engines can do this (vLLM's offloading connector, SGLang's hierarchical cache). Step 4c tests that against the gateway on the same GPU, with no conversation turned away. Its plan and predictions are on GitHub.</p>
+  <p><strong>Part 4c is out:</strong> <a href="../cpu-offload/">Past the cache limit, again: keep the histories in CPU memory</a>.</p>
   <p>The 8-GPU version, with routing across copies of the model, is still waiting for AWS capacity.</p>
   <p>Write-up: <a href="https://github.com/AnjaneyaluAJ/llm-inference/tree/main/results/step4b">results/step4b</a> &middot; Plan and predictions: <a href="https://github.com/AnjaneyaluAJ/llm-inference/blob/main/docs/step4b_cliff_plan.md">docs/step4b_cliff_plan.md</a> &middot; Step 4c plan: <a href="https://github.com/AnjaneyaluAJ/llm-inference/blob/main/docs/step4c_offload_1gpu_plan.md">docs/step4c_offload_1gpu_plan.md</a></p>
 
