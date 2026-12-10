@@ -348,6 +348,15 @@
         <!-- Newest post first. To add a post, copy one <a class="post-card"> block, put it at the top,
              and add the same card to blog/index.html. The cover is the post's 1200x630 og.png. -->
         <div class="post-list">
+          <a class="post-card" href="blog/ergo-h100/">
+            <div class="post-cover"><img src="blog/ergo-h100/og.png" width="1200" height="630" alt="" loading="lazy"></div>
+            <div class="post-text">
+              <p class="kicker">Inference · Part 5 <span class="muted">· 10 Dec 2026 · 9 min read</span></p>
+              <h3>A 1.1T model on one machine: self-hosting Amazon Ergo on 8x H100</h3>
+              <p>Amazon's 1.1T-parameter Ergo-1.0 in 4-bit fits on one 8x H100 machine with 2 GiB per GPU to spare: 76 output tokens/s for one stream, 930 at 32, GSM8K 97.2%, needles found to 124k tokens. On demand it costs about 5x Bedrock's price per token, and the speculative-decoding model and SGLang don't run on H100. Predictions committed before the runs.</p>
+              <span class="go">Read post →</span>
+            </div>
+          </a>
           <a class="post-card" href="blog/cpu-offload/">
             <div class="post-cover"><img src="blog/cpu-offload/og.png" width="1200" height="630" alt="" loading="lazy"></div>
             <div class="post-text">

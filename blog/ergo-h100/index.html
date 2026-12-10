@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A 1.1T model on one machine: self-hosting Amazon Ergo on 8x H100 — Anjaneyalu T</title>
+  <meta name="description" content="Amazon's 1.1T-parameter Ergo-1.0 (MXFP4) fits on one 8x H100 machine with 2 GiB per GPU to spare and 139k tokens of KV cache. 76 output tokens/s for one stream, 930 at 32; GSM8K 97.2%, HumanEval 98.2%, needles found to 124k tokens; about 5x Bedrock's price per token on demand. The speculative-decoding model and SGLang don't run on H100. Predictions committed before the runs. Inference, Part 5.">
+  <meta name="author" content="Anjaneyalu T">
+  <link rel="canonical" href="https://anjaneyaluaj.github.io/blog/ergo-h100/">
+  <meta name="theme-color" content="#0a0f26">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Anjaneyalu T">
+  <meta property="og:title" content="A 1.1T model on one machine: self-hosting Amazon Ergo on 8x H100">
+  <meta property="og:description" content="Self-hosting Amazon Ergo-1.0 (1.1T MoE, MXFP4) on one 8x H100 machine: it fits with 2 GiB per GPU to spare, 76 tokens/s per stream, 5x Bedrock's price on demand. Predictions committed before the runs.">
+  <meta property="og:url" content="https://anjaneyaluaj.github.io/blog/ergo-h100/">
+  <meta property="og:image" content="https://anjaneyaluaj.github.io/blog/ergo-h100/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="article:published_time" content="2026-12-10">
+  <meta property="article:author" content="Anjaneyalu T">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="A 1.1T model on one machine: self-hosting Amazon Ergo on 8x H100">
+  <meta name="twitter:description" content="Amazon Ergo-1.0, 1.1T parameters, on one 8x H100 machine: fit, speed, cost against Bedrock's prices, answers, and Amazon's claims.">
+  <meta name="twitter:image" content="https://anjaneyaluaj.github.io/blog/ergo-h100/og.png">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"BlogPosting","headline":"A 1.1T model on one machine: self-hosting Amazon Ergo on 8x H100","description":"Amazon's 1.1T-parameter Ergo-1.0 (MXFP4) fits on one 8x H100 machine with 2 GiB per GPU to spare and 139k tokens of KV cache. 76 output tokens/s for one stream, 930 at 32; GSM8K 97.2%, HumanEval 98.2%, needles found to 124k tokens; about 5x Bedrock's price per token on demand. The speculative-decoding model and SGLang don't run on H100. Predictions committed before the runs. Inference, Part 5.","datePublished":"2026-12-10","author":{"@type":"Person","name":"Anjaneyalu T","url":"https://anjaneyaluaj.github.io/"},"image":"https://anjaneyaluaj.github.io/blog/ergo-h100/og.png","url":"https://anjaneyaluaj.github.io/blog/ergo-h100/"}
+  </script>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <script>try { var t = localStorage.getItem('theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@300;400;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <link rel="stylesheet" href="../../assets/post.css">
+  <style>
+    /* Post-specific: the predictions scorecard and charts. */
+    .post { --vllm: #2a7ad5; --sglang: #e2622d; --chart-bg: #fbfbf9; --held: #16a06d; --wrong: #c2410c; --mixed: #b7791f; }
+    :root[data-theme="dark"] .post { --vllm: #6aa8ee; --sglang: #f08a5d; --held: #4cc896; --wrong: #f08a5d; --mixed: #e0b057; }
+    .post .eng-v { color: var(--vllm); font-weight: 700; }
+    .post .eng-s { color: var(--sglang); font-weight: 700; }
+    .post td.r, .post th.r { text-align: right; white-space: nowrap; }
+    .post .tbl table { overflow-wrap: normal; }
+    .post td.lead { font-weight: 700; }
+    .post .verdict { font-weight: 700; white-space: nowrap; }
+    .post .verdict.held { color: var(--held); }
+    .post .verdict.wrong { color: var(--wrong); }
+    .post .verdict.mixed { color: var(--mixed); }
+    .post figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: var(--chart-bg); }
+    .post .lessons { list-style: none; padding-left: 0; counter-reset: l; }
+    .post .lessons li { display: grid; grid-template-columns: 2rem 1fr; gap: 8px; margin-top: 18px; }
+    .post .lessons li::before { counter-increment: l; content: counter(l); font-family: var(--head); font-weight: 900; font-size: 1.3rem; color: var(--accent); line-height: 1.4; }
+    .post .lessons li > div { min-width: 0; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="container">
+      <a class="brand" href="../../"><span class="brand-mark">AT</span>Anjaneyalu T</a>
+      <nav aria-label="Primary">
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../../#about">About</a></li>
+          <li><a href="../../#series">Technical Series</a></li>
+          <li><a href="../">Blog</a></li>
+          <li><a href="../../#open-source">Open Source</a></li>
+          <li><a href="../../#talks">Talks &amp; Workshops</a></li>
+          <li><a href="../../#contact">Contact</a></li>
+        </ul>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+        </button>
+        <a class="nav-cta" href="../../#contact">Get in touch</a>
+        <button class="icon-btn menu-toggle" id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="post">
+<div class="wrap">
+<article>
+
+<header class="col">
+  <a class="back" href="../">&larr; All posts</a>
+  <div class="eyebrow">Inference, Part 5 &middot; Amazon Ergo</div>
+  <h1>A 1.1T model on one machine: self-hosting Amazon Ergo on 8x H100</h1>
+  <p class="lede">Amazon released Ergo-1.0 on 1 December, a 1.1-trillion-parameter mixture-of-experts model with open weights. The serving recipes are written for H200 and Blackwell. I had one 8x H100 machine, so I tried it there. It fits, with 2 GiB per GPU to spare. It answered GSM8K and HumanEval almost perfectly and found every needle up to 124k tokens. Running it costs about 5x what Bedrock charges per token, unless the machine is a cheap spot instance kept busy. The speculative-decoding model and SGLang don't run on it at all.</p>
+  <div class="byline"><span>Anjaneyalu T</span><span>10 December 2026</span><span>About 9 minutes</span></div>
+  <div class="status">
+    <p><b>Code and data:</b> <a href="https://github.com/AnjaneyaluAJ/llm-inference">AnjaneyaluAJ/llm-inference</a>. The plan with its predictions, every request and answer, and the server and GPU logs, including every failed start.</p>
+    <p><b>Measured:</b> 10 December 2026, on an AWS p5.48xlarge (8x NVIDIA H100 80 GB SXM, 2 TB of RAM), spot, in Ohio. This is research only: no Bedrock calls, no product.</p>
+  </div>
+</header>
+
+<section class="col">
+  <p>Ergo is big in total and small per token. It has 1.1T parameters, but each token goes through only 8 of its 256 experts plus a shared one, about 55B parameters. Amazon publishes three checkpoints. The smallest stores the experts in MXFP4, a 4-bit format, and comes to 626 GB. Amazon also runs Ergo on Bedrock, at $3.30 per million output tokens in the US, and its model card claims more than 400 output tokens per second there.</p>
+  <p>The question for this part is simple: can one machine with the GPUs most teams can actually get hold of run it, and what is it like when it does?</p>
+
+  <h2>The arithmetic</h2>
+  <p>626 GB split over 8 GPUs is 73.6 GiB each. An H100 has 79.2 GiB that PyTorch can use. That leaves under 6 GiB per GPU for everything else: activations, communication buffers, CUDA graphs and the KV cache.</p>
+  <p>The KV cache is where Ergo's design helps. 48 of its 64 layers attend only to the last 512 tokens, so their cache doesn't grow with the conversation. Only the 16 global layers keep every token: 16 layers x 8 KV heads x 128 x 2 (keys and values) = 32 KiB per token in FP8, across the whole machine. A dense model of the same depth would need 4x that. So even a small leftover could hold a useful context.</p>
+
+  <h2>The setup</h2>
+  <ul>
+    <li><strong>Model:</strong> <code>Amazon-FMR/Ergo</code>, the MXFP4 checkpoint, with the model card's sampling (temperature 1.0, top_p 0.99).</li>
+    <li><strong>Engine:</strong> vLLM from Amazon's pre-release image (<code>vllm/vllm-openai:amazon-fmr-ergo</code>). No released vLLM supports Ergo yet. Tensor and expert parallel across all 8 GPUs, with the Marlin kernel, which unpacks the 4-bit experts on the fly because H100s have no FP4 hardware.</li>
+    <li><strong>No Bedrock.</strong> I'm not allowed to use it, so every Bedrock number in this post is Amazon's published figure, not a measurement.</li>
+    <li><strong>Tests:</strong> speed with random-token prompts as in earlier parts; GSM8K (all 1,319 questions) and HumanEval (164 problems x 3) through the chat API; a needle test at 33k, 66k and 124k tokens; the agent sessions from Part 4.</li>
+  </ul>
+
+  <h2>Getting it to start</h2>
+  <p>It took nine tries to start and a tenth to make it fast. The first three, with the recipe's flags and then more memory and an FP8 KV cache, all ran out of memory while vLLM measured how much room it had. Running without CUDA graphs, capping requests at 32 and prefilling 512 tokens at a time got further, but vLLM then decided there was no memory left for a KV cache. What finally worked was telling vLLM exactly how much KV cache to allocate. That first working server ran without CUDA graphs at 7.5 tokens per second; turning graphs back on for batches of up to 32, with a slightly smaller cache to pay for them, brought it to 76:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Per GPU, serving configuration</th><th class="r">GiB</th></tr></thead>
+    <tbody>
+      <tr><td>MXFP4 weights</td><td class="r">73.61</td></tr>
+      <tr><td>Activations, NCCL, CUDA context</td><td class="r">about 3.3</td></tr>
+      <tr><td>KV cache in FP8 (139,036 tokens across the machine)</td><td class="r lead">0.55</td></tr>
+      <tr><td>CUDA graphs for batches of 1-32</td><td class="r">0.17</td></tr>
+      <tr><td>Free</td><td class="r">about 2.0</td></tr>
+    </tbody>
+  </table></div>
+  <figure>
+    <img src="01_memory.png" alt="Stacked bar of memory on each H100: MXFP4 weights 73.6 GiB, activations and buffers 3.3, KV cache 0.55, CUDA graphs 0.17, free 2.0, of 79.65." loading="lazy" width="1200" height="1200">
+  </figure>
+  <p>Just over half a gigabyte per GPU, 4.4 GiB in all, holds 139k tokens: one 128k-token request, or a dozen shorter conversations. vLLM's own accounting comes to 33.2 KiB per token, almost exactly the 32 KiB from the arithmetic. At that rate a million tokens would take 31.6 GiB, which matches SGLang's documentation ("about 32 GiB").</p>
+
+  <h2>The predictions</h2>
+  <p>As in every part so far, I committed the predictions to GitHub before the runs. The plan changed once when Bedrock was ruled out, and that amendment was also committed before the runs it covers.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Prediction</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>1-2</td><td>Default settings fail; some configuration without CPU offload starts, with 50k-600k tokens of KV cache</td><td><span class="verdict mixed">Held, with changes I hadn't planned</span> 139k tokens</td></tr>
+      <tr><td>E1</td><td>One stream: 60-90 output tokens per second</td><td><span class="verdict held">Held</span> 76</td></tr>
+      <tr><td>E2</td><td>32 streams: at least 5x one stream's total</td><td><span class="verdict held">Held</span> 12.6x</td></tr>
+      <tr><td>E4</td><td>Four 32k-token streams: at least 2.5x one 32k stream's total</td><td><span class="verdict wrong">Wrong</span> 1.9x</td></tr>
+      <tr><td>E5</td><td>The speculative-decoding model doesn't fit without shrinking something</td><td><span class="verdict held">Held</span> it didn't fit even after shrinking</td></tr>
+      <tr><td>E7-E8</td><td>GSM8K at least 92%, HumanEval at least 85%</td><td><span class="verdict held">Held</span> 97.2% and 98.2%</td></tr>
+      <tr><td>E11</td><td>Needle found 10/10 at 32k and 64k, 9/10 at 120k</td><td><span class="verdict held">Held</span> 10/10 at all three</td></tr>
+      <tr><td>E12</td><td>SGLang can't start the MXFP4 checkpoint on H100</td><td><span class="verdict held">Held</span></td></tr>
+      <tr><td>E13</td><td>At on-demand prices, cost per million output tokens is above Bedrock's $3.30 at every load</td><td><span class="verdict held">Held</span> $16.4 at best</td></tr>
+      <tr><td>E14-E15</td><td>Prefix caching works (at least 0.8 cached at 4 sessions); 16 sessions are no faster than 8</td><td><span class="verdict held">Held</span> 0.86; 28 vs 64 turns per minute</td></tr>
+      <tr><td>E16</td><td>With thinking off: no reasoning, answers at least 5x shorter and at least 5 points less accurate</td><td><span class="verdict wrong">Wrong</span> 3.6x shorter, 4 points less accurate</td></tr>
+    </tbody>
+  </table></div>
+  <p>Every prediction, including the ones I couldn't test, is in the <a href="https://github.com/AnjaneyaluAJ/llm-inference/tree/main/results/ergo">results</a>.</p>
+
+  <h2>Speed: 76 tokens per second for one user</h2>
+  <figure>
+    <img src="02_speed.png" alt="Bar chart for 1k-token prompts: one stream 74 tokens/s in total and 76 per stream; 8 streams 387 in total and 51 each; 32 streams 930 in total and 30 each." loading="lazy" width="1200" height="1200">
+  </figure>
+  <p>One user gets 76 tokens per second. That's quick enough to read along, and about a fifth of the 400 that Amazon claims for Bedrock. Every token has to pull 55B parameters' worth of experts through memory, and the 4-bit experts are unpacked on the fly. With 32 users at once the machine produces 930 tokens per second in total, 12.6x one user, but each user then gets 30.</p>
+  <p>Long prompts are slower to start. A 32k-token prompt takes about 8 seconds before the first token, because the prompt goes through in 512-token pieces, the small size that made the model fit. Real text behaved like the synthetic tests: GSM8K at 32 streams averaged 929 tokens per second.</p>
+
+  <h2>Cost: about 5x Bedrock's price, unless it's spot and busy</h2>
+  <figure>
+    <img src="03_cost.png" alt="Log-scale bar chart of dollars per million output tokens for 1, 8 and 32 streams. On demand: 206, 40, 16. Capacity Block: 130, 25, 10. Spot at about $12/h: 45, 8.6, 3.6. Bedrock's list price, $3.30, is a dashed line." loading="lazy" width="1200" height="1200">
+  </figure>
+  <p>A p5.48xlarge costs $55.04 per hour on demand in Ohio. At its best, 32 streams, that is $16.4 per million output tokens, 5x Bedrock's list price. A Capacity Block ($34.61 per hour) brings it to $10. Only a spot instance, at around $12 per hour when I looked, gets close to Bedrock, at $3.6, and only with all 32 streams busy. With one user, every price is far above it. As a concrete example, running all of GSM8K once took $8.29 of on-demand machine time; the same tokens at Bedrock's list prices would be about $1.85.</p>
+  <p>I couldn't read the spot price I actually paid (my AWS credentials had expired), and spot prices move. The point stands without it: at this size, self-hosting on H100s costs more than the API unless the machine is cheap and kept busy.</p>
+
+  <h2>Answers: what you'd expect from a working deployment</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Test</th><th class="r">Score</th><th class="r">Median output tokens</th><th class="r">of which reasoning</th></tr></thead>
+    <tbody>
+      <tr><td>GSM8K, 1,319 questions</td><td class="r lead">97.2%</td><td class="r">306</td><td class="r">225</td></tr>
+      <tr><td>HumanEval, 164 x 3, pass@1</td><td class="r lead">98.2%</td><td class="r">580</td><td class="r">411</td></tr>
+      <tr><td>Needle in ~33k / 66k / 124k tokens</td><td class="r lead">10 / 10 / 10 of 10</td><td class="r">121-144</td><td class="r">111-134</td></tr>
+    </tbody>
+  </table></div>
+  <p>No request errored or hit its token limit. These are old, public sets that may be in the training data, so near-perfect scores say the deployment is right (4-bit weights on Hopper, the chat template, the reasoning parser) more than they say how good Ergo is. The reasoning is short: a median of 225 tokens of thinking for a GSM8K question.</p>
+  <p>The needle test hides a random 8-digit code in one sentence of random text. The model found it every time, at up to 124k tokens, which is as far as this KV cache goes. Reading a 124k-token prompt took a median of 33 seconds.</p>
+
+  <h2>Amazon's claims</h2>
+  <ul>
+    <li><strong>"Over 400 output tokens per second on Bedrock."</strong> Not tested, since I can't use Bedrock. On this machine one stream gets 76. The model card's own recipe adds a 3.24B speculative-decoding model, the usual way to get there.</li>
+    <li><strong>The speculative-decoding model doesn't fit on H100.</strong> Loading it next to Ergo takes about 3 GiB more per GPU. I tried three times: as is, then with the KV cache cut to a quarter-gigabyte per GPU and 8 requests at a time, then also without compiler autotuning. All three ran out of memory before the server started. The recipe targets H200s, which have 141 GB each.</li>
+    <li><strong>"Fixed reasoning effort."</strong> The chat template has no effort setting, only an on/off switch for thinking. With thinking off, the model writes no reasoning at all and answers in 82 tokens instead of 300, at 93.5% on the first 200 GSM8K questions against 97.5% with thinking. That's a cheap mode worth knowing about.</li>
+    <li><strong>SGLang</strong> refuses outright: <code>Ergo with --quantization mxfp4 requires a Blackwell GPU.</code> On H100 the MXFP4 checkpoint is vLLM only, for now.</li>
+  </ul>
+
+  <h2>Agents: the cache limit arrives at 16 sessions</h2>
+  <figure>
+    <img src="04_agents.png" alt="Two bar charts for 4, 8 and 16 agent sessions. Turns per minute: 42, 64, 28. Prompt tokens served from cache: 86% with a 0.6 s median first token, 85% with 0.8 s, 27% with 11.7 s." loading="lazy" width="1200" height="1200">
+  </figure>
+  <p>I reran the agent sessions from <a href="../agent-traffic/">Part 4</a>: a shared 3,000-token prefix, then 12 turns of reply and tool result, about 11k tokens per prompt on average. Ergo's mix of windowed and global layers doesn't get in the way of prefix caching: at 4 and 8 sessions, 85% of prompt tokens came from the cache, and first tokens arrived in under a second.</p>
+  <p>At 16 sessions the histories add up to more than the 139k tokens of cache, and it's <a href="../cache-limit/">Part 4b</a>'s cliff again. The cached share fell to 27%, throughput fell from 64 turns per minute to 28, and the median first token took 11.7 seconds. A machine that costs $55 an hour runs out of room for agent conversations at about a dozen of them.</p>
+  <p>One quirk: 5-11% of turns spent all 150 allowed output tokens thinking and returned no visible text. That cap came from the Part 4 workload, which was written for a model that doesn't reason. I report those turns separately rather than as failures of the engine.</p>
+
+  <h2>What I got wrong</h2>
+  <ul>
+    <li><strong>E4, long prompts in parallel (1.9x, not 2.5x).</strong> With 512-token prefill pieces, four 32k-token prompts mostly take turns being read, and the total includes that waiting. The 90th-percentile first token at four streams was 25 seconds. I worked this explanation out after the run.</li>
+    <li><strong>E16, thinking off (3.6x shorter, 4 points worse).</strong> The reasoning was already short, so switching it off saved less than I expected, and cost a little less accuracy. With one sample per question, 4 points is 8 questions, so I wouldn't lean on the exact gap.</li>
+    <li><strong>Getting it to start</strong> needed four changes my plan didn't list, most importantly setting the KV cache size by hand. The prediction that it would fit held only because of them.</li>
+  </ul>
+
+  <h2>What I learned</h2>
+  <ol class="lessons">
+    <li><div><strong>A 1.1T model does run on one 8x H100 machine, with almost nothing to spare.</strong> The 4-bit weights take 93% of each GPU. Expect to tell the engine exactly how much KV cache to allocate.</div></li>
+    <li><div><strong>Windowed attention is what makes it usable.</strong> 48 of 64 layers keep only 512 tokens, so half a gigabyte per GPU holds a 128k-token conversation.</div></li>
+    <li><div><strong>The API is cheaper.</strong> On demand, self-hosting costs 5x Bedrock's price per token at full load and far more at low load. A spot instance kept busy roughly breaks even.</div></li>
+    <li><div><strong>H100 is the floor, not the target.</strong> No speculative decoding, no SGLang, and room for about a dozen agent conversations. The recipes are written for H200 and Blackwell for a reason.</div></li>
+  </ol>
+
+  <h2>What this does not show</h2>
+  <ul>
+    <li>Anything measured on Bedrock. Its speed, prices and answers here are Amazon's published figures.</li>
+    <li>How good Ergo is. GSM8K and HumanEval are old and probably seen in training, and the agentic coding and tool-use claims need Amazon's harnesses. I tested neither.</li>
+    <li>Context beyond 124k tokens, the larger MXFP8 and BF16 checkpoints (they don't fit on one machine), or any engine other than a pre-release vLLM.</li>
+    <li>Run-to-run noise. One run per point. Speed comes from random-token prompts.</li>
+  </ul>
+
+  <hr>
+  <h2>Next</h2>
+  <p>Ergo on H100 is a proof that it fits. The interesting comparison is the hardware it was written for: the same tests on H200 or Blackwell, with the speculative-decoding model and SGLang, if I can get one. The 8-GPU routing part of the agent-traffic series is still waiting for capacity.</p>
+  <p>Write-up: <a href="https://github.com/AnjaneyaluAJ/llm-inference/tree/main/results/ergo">results/ergo</a> &middot; Plan and predictions: <a href="https://github.com/AnjaneyaluAJ/llm-inference/blob/main/docs/ergo_h100_plan.md">docs/ergo_h100_plan.md</a></p>
+
+  <p class="post-note">Anjaneyalu T. Questions and corrections are welcome: <a href="mailto:anjaneyalu.thippaiah@gmail.com">email</a> or <a href="https://www.linkedin.com/in/anjaneyalu-t-83615661">LinkedIn</a>.</p>
+</section>
+
+</article>
+</div>
+  </main>
+
+  <footer>
+    <div class="container">
+      <span>© <span id="year">2026</span> Anjaneyalu T · Hyderabad, India</span>
+      <span><a href="../../">Home</a> · <a href="https://github.com/AnjaneyaluAJ" target="_blank" rel="noopener">GitHub</a> · <a href="https://www.linkedin.com/in/anjaneyalu-t-83615661" target="_blank" rel="noopener">LinkedIn</a></span>
+    </div>
+  </footer>
+  <script src="../../assets/main.js" defer></script>
+</body>
+</html>

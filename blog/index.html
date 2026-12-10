@@ -22,7 +22,7 @@
   <meta name="twitter:image" content="https://anjaneyaluaj.github.io/assets/og-image.png">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"Blog","name":"Anjaneyalu T — Blog","url":"https://anjaneyaluaj.github.io/blog/","author":{"@type":"Person","name":"Anjaneyalu T","url":"https://anjaneyaluaj.github.io/"},
-   "blogPost":[{"@type":"BlogPosting","headline":"Past the cache limit, again: keep the histories in CPU memory","datePublished":"2026-12-08","url":"https://anjaneyaluaj.github.io/blog/cpu-offload/"},{"@type":"BlogPosting","headline":"Past the cache limit: limit the conversations, not the requests","datePublished":"2026-12-06","url":"https://anjaneyaluaj.github.io/blog/cache-limit/"},{"@type":"BlogPosting","headline":"Agent traffic on one GPU: 3x the turns from the cache, until it runs out","datePublished":"2026-12-04","url":"https://anjaneyaluaj.github.io/blog/agent-traffic/"},{"@type":"BlogPosting","headline":"Making a 32B model smaller: about 2.5x cheaper, for 1-2 points of accuracy","datePublished":"2026-11-26","url":"https://anjaneyaluaj.github.io/blog/quantization/"},{"@type":"BlogPosting","headline":"Eight GPUs with no fast links, and three predictions I got wrong","datePublished":"2026-11-25","url":"https://anjaneyaluaj.github.io/blog/splitting-gpus/"},{"@type":"BlogPosting","headline":"Three engines, one GPU, and a prediction I wrote down first","datePublished":"2026-11-24","url":"https://anjaneyaluaj.github.io/blog/serving-engines/"},{"@type":"BlogPosting","headline":"Designing a production claims assistant, one failure at a time","datePublished":"2026-11-23","url":"https://anjaneyaluaj.github.io/blog/claims-assistant/"}]}
+   "blogPost":[{"@type":"BlogPosting","headline":"A 1.1T model on one machine: self-hosting Amazon Ergo on 8x H100","datePublished":"2026-12-10","url":"https://anjaneyaluaj.github.io/blog/ergo-h100/"},{"@type":"BlogPosting","headline":"Past the cache limit, again: keep the histories in CPU memory","datePublished":"2026-12-08","url":"https://anjaneyaluaj.github.io/blog/cpu-offload/"},{"@type":"BlogPosting","headline":"Past the cache limit: limit the conversations, not the requests","datePublished":"2026-12-06","url":"https://anjaneyaluaj.github.io/blog/cache-limit/"},{"@type":"BlogPosting","headline":"Agent traffic on one GPU: 3x the turns from the cache, until it runs out","datePublished":"2026-12-04","url":"https://anjaneyaluaj.github.io/blog/agent-traffic/"},{"@type":"BlogPosting","headline":"Making a 32B model smaller: about 2.5x cheaper, for 1-2 points of accuracy","datePublished":"2026-11-26","url":"https://anjaneyaluaj.github.io/blog/quantization/"},{"@type":"BlogPosting","headline":"Eight GPUs with no fast links, and three predictions I got wrong","datePublished":"2026-11-25","url":"https://anjaneyaluaj.github.io/blog/splitting-gpus/"},{"@type":"BlogPosting","headline":"Three engines, one GPU, and a prediction I wrote down first","datePublished":"2026-11-24","url":"https://anjaneyaluaj.github.io/blog/serving-engines/"},{"@type":"BlogPosting","headline":"Designing a production claims assistant, one failure at a time","datePublished":"2026-11-23","url":"https://anjaneyaluaj.github.io/blog/claims-assistant/"}]}
   </script>
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <script>try { var t = localStorage.getItem('theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
@@ -75,6 +75,15 @@
              same card to the Blog section of the homepage. Also add the URL to sitemap.xml and to the
              "blogPost" list in the JSON-LD above. -->
         <div class="post-list">
+          <a class="post-card" href="ergo-h100/">
+            <div class="post-cover"><img src="ergo-h100/og.png" width="1200" height="630" alt=""></div>
+            <div class="post-text">
+              <p class="kicker">Inference · Part 5 <span class="muted">· 10 Dec 2026 · 9 min read</span></p>
+              <h2>A 1.1T model on one machine: self-hosting Amazon Ergo on 8x H100</h2>
+              <p>Amazon's 1.1T-parameter Ergo-1.0 in 4-bit fits on one 8x H100 machine with 2 GiB per GPU to spare: 76 output tokens/s for one stream, 930 at 32, GSM8K 97.2%, needles found to 124k tokens. On demand it costs about 5x Bedrock's price per token, and the speculative-decoding model and SGLang don't run on H100. Predictions committed before the runs.</p>
+              <span class="go">Read post →</span>
+            </div>
+          </a>
           <a class="post-card" href="cpu-offload/">
             <div class="post-cover"><img src="cpu-offload/og.png" width="1200" height="630" alt=""></div>
             <div class="post-text">
